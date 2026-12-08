@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en-US">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#0f3d8a">
+  <meta name="description" content="Choose your UTESA courses, mark when you can take classes, and get the sections that fit. Not an official UTESA page.">
+  <title>Schedule Builder</title>
+  <link rel="icon" href="icono.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icono-180.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="estilos.css">
+  <script src="tema.js"></script>
+  <script src="idioma.js"></script>
+  <script src="textos.js" defer></script>
+  <script src="motor.js" defer></script>
+  <script src="lector.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <a class="salto" href="#hoja" data-t="salto">Skip to the weekly grid</a>
+
+  <header class="cabecera">
+    <div class="cabecera__marca">
+      <svg class="cabecera__placa" viewBox="0 0 32 32" width="30" height="30" aria-hidden="true" focusable="false">
+        <rect x="1.75" y="1.75" width="28.5" height="28.5" rx="6" fill="none" stroke="currentColor" stroke-width="1.5"/>
+        <path d="M9 22.5v-13h3.1l3.9 6.3 3.9-6.3H23v13h-3v-7.6l-4 6.3-4-6.3v7.6z" fill="currentColor"/>
+      </svg>
+      <h1 data-t="titulo">Schedule Builder</h1>
+    </div>
+    <p class="cabecera__datos" id="datos-ciclo">Loading the term…</p>
+    <div class="cabecera__controles">
+      <label class="idioma">
+        <span class="sr" data-t="idioma">Language</span>
+        <select id="idioma" name="idioma" autocomplete="off">
+          <option value="en" lang="en">English</option>
+          <option value="es" lang="es">Español</option>
+          <option value="fr" lang="fr">Français</option>
+          <option value="ht" lang="ht">Kreyòl ayisyen</option>
+        </select>
+        <span class="idioma__ver" aria-hidden="true">
+          <span class="idioma__nombre" id="idioma-nombre">English</span>
+          <span class="idioma__codigo" id="idioma-codigo" translate="no">EN</span>
+          <svg class="icono" viewBox="0 0 16 16" width="12" height="12" focusable="false"><path d="M3.5 6l4.5 4.5L12.5 6" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+      </label>
+      <fieldset class="tema" id="tema">
+        <legend class="sr" data-t="temaLeyenda">Page theme</legend>
+        <label class="tema__op"><input type="radio" name="tema" value="dia"><span data-t="temaDia">Day</span></label>
+        <label class="tema__op"><input type="radio" name="tema" value="noche"><span data-t="temaNoche">Night</span></label>
+      </fieldset>
+    </div>
+  </header>
+
+  <main class="mesa" id="mesa" aria-busy="true">
+    <section class="panel materias" id="panel-materias" aria-labelledby="t-materias">
+      <div class="panel__cab">
+        <h2 id="t-materias" data-t="materias">Courses</h2>
+        <p class="panel__nota" id="cuenta-materias" role="status"></p>
+      </div>
+      <ul class="marcadas" id="marcadas" aria-label="Selected courses" data-t-attr="aria-label:marcadasAria"></ul>
+      <button type="button" class="boton alternar" id="alternar-materias" aria-expanded="false" aria-controls="zona-materias">Change courses</button>
+      <div class="materias__zona" id="zona-materias">
+      <div class="campo campo--linea campo--carrera">
+        <label for="carrera" data-t="carrera">Your program</label>
+        <select id="carrera" name="carrera" autocomplete="off"></select>
+      </div>
+      <div class="campo">
+        <label for="buscar" data-t="buscar">Search by code or name</label>
+        <input id="buscar" name="buscar" type="search" autocomplete="off" spellcheck="false"
+               enterkeyhint="search" placeholder="IID-905, termodinámica…" data-t-attr="placeholder:buscarEjemplo">
+      </div>
+      <p class="perfil-estado" id="perfil-estado" role="status" hidden><span id="perfil-texto"></span> <button type="button" class="boton boton--chico" id="perfil-olvidar" data-t="perfilOlvidar">Forget it</button></p>
+      <ul class="lista" id="lista-materias" aria-labelledby="t-materias"></ul>
+      <details class="ajustes perfil" id="perfil">
+        <summary><svg class="icono" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M5.5 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg><span data-t="perfilTraer">Bring your profile from UTESA</span></summary>
+        <div class="ajustes__cuerpo perfil__cuerpo">
+          <p data-t="perfilQue">Start from your own pending courses, with their credits and prerequisites. You sign in to the portal yourself, as always; this page never sees your password.</p>
+          <ol class="perfil__pasos">
+            <li><span data-t="perfilPaso1">Drag this button to your bookmarks bar:</span> <a class="boton boton--chico perfil__lector" id="lector" href="#perfil" data-t="perfilBoton">Read my UTESA profile</a></li>
+            <li data-t="perfilPaso2">Open the UTESA student portal and sign in.</li>
+            <li data-t="perfilPaso3">With the portal open, select that bookmark. It reads your pending, current, and pre-registered courses, then shows a button that opens this page with them.</li>
+          </ol>
+          <p><span data-t="perfilSinBarra">No bookmarks bar, as on a phone? Copy the reader, save it as the address of a bookmark, and open that bookmark from the portal.</span> <button type="button" class="boton boton--chico" id="lector-copiar" data-t="perfilCopiar">Copy the reader</button></p>
+          <p class="perfil__aviso" id="lector-aviso" role="status"></p>
+          <p data-t="perfilPrivado">The reader only reads. Your profile stays in this browser and is not sent to any server.</p>
+        </div>
+      </details>
+      <details class="ajustes">
+        <summary><svg class="icono" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M5.5 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg><span data-t="ajustes">Settings</span></summary>
+        <div class="ajustes__cuerpo">
+          <div class="campo campo--linea" id="campo-tope">
+            <label for="tope" data-t="tope">Credit limit</label>
+            <input id="tope" name="tope" type="number" inputmode="numeric" min="1" max="60" step="1"
+                   autocomplete="off" placeholder="No limit…" data-t-attr="placeholder:topeEjemplo">
+          </div>
+          <p class="campo__error" id="tope-error" role="alert" hidden data-t="topeError">Enter a whole number from 1 to 60, or leave this blank.</p>
+          <label class="casilla">
+            <input id="cerradas" name="cerradas" type="checkbox">
+            <span data-t="cerradas">Include closed sections</span>
+          </label>
+        </div>
+      </details>
+      </div>
+    </section>
+
+    <section class="panel semana" aria-labelledby="t-semana">
+      <div class="panel__cab">
+        <h2 id="t-semana" data-t="semana">Your availability</h2>
+        <div class="panel__lado">
+          <p class="panel__nota" id="cuenta-libre" role="status"></p>
+          <button type="button" class="boton boton--chico" id="borrar-libre" hidden>Clear</button>
+        </div>
+      </div>
+      <p class="semana__ayuda" id="ayuda-hoja"><span data-t="ayudaHoja">Mark the hours when you can take classes; only sections that fit inside them are considered. Select a day’s name to mark the whole day.</span> <span class="solo-fino" data-t="ayudaHojaFino">With a mouse, drag to paint. With a keyboard, use the arrow keys to move, Space to mark, and Shift plus an arrow key to keep painting.</span></p>
+      <div class="atajos" role="group" aria-label="Availability shortcuts" data-t-attr="aria-label:atajos">
+        <button type="button" class="boton atajo" data-atajo="manana" aria-pressed="false"><span data-t="atajoManana">Mornings</span> <span class="atajo__nota" data-t="atajoMananaNota">Mon–Fri, 7:00–1:00</span></button>
+        <button type="button" class="boton atajo" data-atajo="tarde" aria-pressed="false"><span data-t="atajoTarde">Afternoons</span> <span class="atajo__nota" data-t="atajoTardeNota">Mon–Fri, 1:00–5:30</span></button>
+        <button type="button" class="boton atajo" data-atajo="noche" aria-pressed="false"><span data-t="atajoNoche">Evenings</span> <span class="atajo__nota" data-t="atajoNocheNota">Mon–Fri, 5:30–10:00</span></button>
+        <button type="button" class="boton atajo" data-atajo="sabado" aria-pressed="false"><span data-t="atajoSabado">Saturday</span> <span class="atajo__nota" data-t="atajoSabadoNota">all day</span></button>
+      </div>
+      <div class="hoja" id="hoja" role="group" aria-label="Weekly grid, Monday to Saturday" data-t-attr="aria-label:hoja"
+           aria-describedby="ayuda-hoja" tabindex="-1"></div>
+      <p class="sin-horario" id="sin-horario" hidden></p>
+      <ul class="leyenda" aria-label="Grid legend" data-t-attr="aria-label:leyenda">
+        <li><span class="muestra muestra--libre" aria-hidden="true"></span><span data-t="leyendaLibre">Your availability</span></li>
+        <li><span class="muestra muestra--clase" aria-hidden="true"></span><span data-t="leyendaClase">Chosen class, in its course color</span></li>
+      </ul>
+    </section>
+
+    <section class="panel resultado" id="panel-resultado" aria-labelledby="t-resultado">
+      <div class="panel__cab">
+        <h2 id="t-resultado" data-t="resultado">Chosen sections</h2>
+        <p class="panel__nota" id="estado-calculo" role="status"></p>
+      </div>
+      <div id="resultado"></div>
+    </section>
+  </main>
+
+  <footer class="pie">
+    <p><span data-t="pieAntes">This page only recommends; it sends nothing to the UTESA portal. Copy the section codes and enter them yourself under</span> <strong lang="es">Procesos<span class="sr">, luego</span> <svg class="icono" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M2.5 8h11M9 3.5L13.5 8 9 12.5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg> Pre-selección de asignaturas</strong>. <span data-t="pieNoOficial">This is not an official UTESA page.</span></p>
+  </footer>
+
+  <div class="barra" id="barra" hidden>
+    <a class="barra__resumen" href="#panel-resultado"><strong id="barra-titulo"></strong> <span id="barra-detalle"></span></a>
+    <button type="button" class="boton boton--primario" id="barra-copiar" hidden data-t="copiar">Copy codes</button>
+    <span class="sr" id="barra-aviso" role="status"></span>
+  </div>
+
+  <noscript>
+    <p class="sin-js"><span lang="en">This page needs JavaScript.</span> <span lang="es">Esta página necesita JavaScript.</span> <span lang="fr">Cette page a besoin de JavaScript.</span> <span lang="ht">Paj sa a bezwen JavaScript.</span></p>
+  </noscript>
+</body>
+</html>
