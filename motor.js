@@ -17,6 +17,7 @@
   const MAX_NODOS = 400000;
   const PRIMERA_HORA = 7 * 60;      // la primera clase del dia empieza a las 7:00
   const CUANTAS = 3;                // opciones que se devuelven
+  const MAX_FUERA = 6;              // horarios fuera de lo disponible que se sugieren por materia
 
   // 'iid-905', 'IID 905', 'IID-905-001' -> 'IID905'
   function codigo(texto) {
@@ -40,6 +41,25 @@
   function cabe(bloques, libre) {
     if (libre === null) return true;
     return bloques.every(([d, ini, fin]) => (libre[d] || []).some(([a, b]) => a <= ini && fin <= b));
+  }
+
+  // Que tan lejos queda un horario de lo marcado como disponible: los minutos
+  // que lo separan de un tramo marcado ese mismo dia (un dia sin nada marcado
+  // cuenta como un dia entero) y los minutos que se salen de lo marcado.
+  function distancia(bloques, libre) {
+    let lejos = 0;
+    let faltan = 0;
+    for (const [d, ini, fin] of bloques) {
+      let dentro = 0;
+      let cerca = 1440;
+      for (const [a, b] of (libre[d] || [])) {
+        dentro += Math.max(0, Math.min(fin, b) - Math.max(ini, a));
+        cerca = Math.min(cerca, Math.max(0, ini - b, a - fin));
+      }
+      lejos += cerca;
+      faltan += fin - ini - dentro;
+    }
+    return { lejos, faltan };
   }
 
   function chocan(b1, b2) {         // se llama en cada paso de la busqueda
@@ -144,8 +164,18 @@
         else if (grupos.has(s.firma)) grupos.get(s.firma).push(s);
         else grupos.set(s.firma, [s]);
       }
+      const porClave = (a, b) => (a.clave < b.clave ? -1 : a.clave > b.clave ? 1 : 0);
       const lista = [...grupos.values()];
-      for (const g of lista) g.sort((a, b) => (a.clave < b.clave ? -1 : a.clave > b.clave ? 1 : 0));
+      for (const g of lista) g.sort(porClave);
+      // Lo que queda fuera, por horario: primero el que menos se sale de lo marcado.
+      const fuera = new Map();
+      for (const s of info.fuera_de_horario) {
+        if (fuera.has(s.firma)) fuera.get(s.firma).secciones.push(s);
+        else fuera.set(s.firma, { ...distancia(s.bloques, libre), secciones: [s] });
+      }
+      info.fuera_horarios = [...fuera.values()];
+      for (const h of info.fuera_horarios) h.secciones.sort(porClave);
+      info.fuera_horarios.sort((a, b) => a.lejos - b.lejos || a.faltan - b.faltan || porClave(a.secciones[0], b.secciones[0]));
       return [lista, info];
     }
 
@@ -207,18 +237,30 @@
     }
 
     // Por que una materia no entro.
-    function motivoFuera(cod, cands, info, tope) {
+    function motivoFuera(cod, cands, info, tope, pares) {
       const i = info.get(cod);
       const corta = (lista) => lista.slice(0, 4).map((s) => ({ seccion: s.seccion, bloques: s.bloques }));
       if (i.total === 0) return { tipo: 'no_ofrecida' };
+      // Lo que se sugiere: los horarios en que si se ofrece, fuera de lo disponible.
+      const sugeridos = {
+        fuera_de_horario: i.fuera_horarios.slice(0, MAX_FUERA).map((h) => ({
+          seccion: h.secciones[0].seccion, otras: h.secciones.slice(1).map((s) => s.seccion),
+          bloques: h.secciones[0].bloques,
+        })),
+        fuera_total: i.fuera_de_horario.length, fuera_horarios: i.fuera_horarios.length,
+      };
       if (!cands.get(cod).length) {
-        return {
-          tipo: 'ninguna', cerradas: i.cerradas, otra_carrera: i.otra_carrera,
-          fuera_de_horario: corta(i.fuera_de_horario), fuera_total: i.fuera_de_horario.length,
-        };
+        return { tipo: 'ninguna', cerradas: i.cerradas, otra_carrera: i.otra_carrera, ...sugeridos };
       }
+      // Tiene secciones que caben, pero va junto con otra que no tiene ninguna.
+      const de = [];
+      for (const [a, b] of pares) {
+        const otra = a === cod ? b : (b === cod ? a : null);
+        if (otra && !cands.get(otra).length && !de.includes(otra)) de.push(otra);
+      }
+      if (de.length) return { tipo: 'correquisito', de };
       const candidatas = cands.get(cod).map((g) => g[0]);
-      return { tipo: 'choque', tope: Boolean(tope), candidatas: corta(candidatas), candidatas_total: candidatas.length };
+      return { tipo: 'choque', tope: Boolean(tope), candidatas: corta(candidatas), candidatas_total: candidatas.length, ...sugeridos };
     }
 
     // Avisos de prerrequisitos y correquisitos; solo si se conocen tus pendientes.
@@ -293,7 +335,7 @@
       const [mejores, cortado] = buscar(pedidas, cands, creditos, pares, tope, libre);
 
       const fuera = (eleccion) => pedidas.filter((c) => !eleccion.has(c)).map((c) => ({
-        codigo: c, nombre: nombres.get(c), motivo: motivoFuera(c, cands, info, tope),
+        codigo: c, nombre: nombres.get(c), motivo: motivoFuera(c, cands, info, tope, pares),
       }));
       const seccion = (cod, grupo) => {
         const s = grupo[0];

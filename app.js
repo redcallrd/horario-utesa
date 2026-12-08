@@ -1154,6 +1154,7 @@
 
   function textoMotivo(m) {
     if (m.tipo === 'no_ofrecida') return t('motivoNoOfrecida');
+    if (m.tipo === 'correquisito') return t('motivoCorrequisito', { de: lista(m.de.map(codigoBonito)) });
     if (m.tipo === 'choque') return t(m.tope ? 'motivoChoqueTope' : 'motivoChoque');
     const partes = [];
     if (m.cerradas) partes.push(t('parteCerradas', { n: m.cerradas }));
@@ -1188,10 +1189,13 @@
     const texto = el('div', { class: 'fuera__texto' },
       el('span', { class: 'fuera__nombre', ...nombreDe(f) }),
       el('span', { class: 'fuera__motivo', text: textoMotivo(m) }));
+    let soloTope = false;               // si no entro solo por el tope, otras horas no ayudan
     if (m.tipo === 'choque' && opcion && m.candidatas && m.candidatas.length) {
       const huecos = el('ul', { class: 'fuera__huecos' });
+      soloTope = Boolean(m.tope);
       for (const s of m.candidatas) {
         const con = sePisaCon(s.bloques, opcion);
+        if (con.length) soloTope = false;
         const horario = s.bloques.length ? textoBloques(s.bloques) : t('sinHorarioFijo');
         const causa = con.length ? t('sePisaCon', { x: lista(con) }) : t(m.tope ? 'noCabeTope' : 'noCabeDemas');
         huecos.append(el('li', { text: t('seccionCausa', { s: s.seccion, horario, causa }) }));
@@ -1201,21 +1205,32 @@
       }
       texto.append(huecos);
     }
-    if (m.tipo === 'ninguna' && m.fuera_de_horario && m.fuera_de_horario.length) {
+    // Sugerencia, tanto si ninguna seccion cabe como si las que caben chocan:
+    // los horarios en que si se ofrece, fuera de lo marcado como disponible.
+    // Cada fila es un horario con todas sus secciones; el motor los entrega
+    // ordenados, primero el mas cercano a lo marcado.
+    if (!soloTope && m.fuera_de_horario && m.fuera_de_horario.length) {
       const huecos = el('ul', { class: 'fuera__huecos' });
       for (const s of m.fuera_de_horario) {
         if (!s.bloques.length) continue;
         const horario = textoBloques(s.bloques);
+        const secciones = [s.seccion, ...(s.otras || [])];
+        let quien;
+        if (secciones.length === 1) quien = t('seccionHorario', { s: s.seccion, horario });
+        else if (secciones.length > 5) quien = t('seccionesHorarioMas', { lista: secciones.slice(0, 4).join(', '), n: secciones.length - 4, horario });
+        else quien = t('seccionesHorario', { lista: lista(secciones), horario });
         const boton = el('button', { type: 'button', class: 'boton boton--chico', text: t('anadirHorario') });
-        boton.setAttribute('aria-label', t('anadirHorarioAria', { cod: codigoBonito(f.codigo), s: s.seccion, horario }));
+        boton.setAttribute('aria-label', t('anadirHorarioAria', { cod: codigoBonito(f.codigo), horario }));
         boton.addEventListener('click', () => anadirHorario(s.bloques));
-        huecos.append(el('li', { class: 'fuera__hueco' },
-          el('span', { text: t('seccionHorario', { s: s.seccion, horario }) }), boton));
+        huecos.append(el('li', { class: 'fuera__hueco' }, el('span', { text: quien }), boton));
       }
-      if (m.fuera_total > m.fuera_de_horario.length) {
-        huecos.append(el('li', { class: 'fuera__motivo', text: t('masSeccionesHorarios', { n: m.fuera_total - m.fuera_de_horario.length }) }));
+      const horarios = m.fuera_horarios || m.fuera_de_horario.length;
+      if (horarios > m.fuera_de_horario.length) {
+        huecos.append(el('li', { class: 'fuera__motivo', text: t('masHorarios', { n: horarios - m.fuera_de_horario.length }) }));
       }
-      texto.append(huecos);
+      if (huecos.children.length) {
+        texto.append(el('p', { class: 'fuera__sugerencia', text: horarios > 1 ? t('sugerenciaVarias') : t('sugerenciaUna') }), huecos);
+      }
     }
     return el('li', { class: 'fuera' }, crearPlaca(f.codigo, estado.rutas[f.codigo] ?? null), texto);
   }
