@@ -46,6 +46,8 @@
     requisito: $('requisito'), requisitoTitulo: $('requisito-titulo'), requisitoTexto: $('requisito-texto'),
     requisitoLista: $('requisito-lista'), requisitoPregunta: $('requisito-pregunta'),
     requisitoBotones: $('requisito-botones'), requisitoSeguir: $('requisito-seguir'), requisitoNo: $('requisito-no'),
+    recomendadas: $('recomendadas'), recAyuda: $('recomendadas-ayuda'), recDetalle: $('recomendadas-detalle'),
+    recFilas: $('recomendadas-filas'), recLeyenda: $('recomendadas-leyenda'),
   };
 
   let motor = null;                 // elige en este hilo: da el catalogo y hace de respaldo
@@ -458,50 +460,161 @@
     plegarMaterias(nodo.alternar.getAttribute('aria-expanded') !== 'true');
   });
 
+  // Una materia se marca en dos sitios, su casilla de la lista y su placa de
+  // las recomendadas: los dos quedan como diga el estado.
+  function reflejarMateria(cod) {
+    const marcada = estado.materias.includes(cod);
+    const clase = marcada ? `placa ruta-${estado.rutas[cod]}` : 'placa';
+    const casilla = [...nodo.lista.querySelectorAll('input[name="materia"]')].find((i) => i.value === cod);
+    if (casilla) {
+      casilla.checked = marcada;
+      casilla.closest('.materia').querySelector('.placa').className = clase;
+    }
+    const marca = [...nodo.recFilas.querySelectorAll('.marca')].find((b) => b.dataset.cod === cod);
+    if (marca) {
+      marca.setAttribute('aria-pressed', String(marcada));
+      marca.querySelector('.placa').className = clase;
+    }
+  }
+
+  // Marca o quita una materia, se pida en la lista o en las recomendadas.
+  function cambiarMateria(cod, marcar) {
+    avisoLista = '';
+    const hecho = () => {
+      reflejarMateria(cod);
+      pintarCuentaMaterias();
+      guardar();
+      programar();
+    };
+    if (!marcar) {
+      estado.materias = estado.materias.filter((c) => c !== cod);
+      delete estado.rutas[cod];
+      hecho();
+      return;
+    }
+    if (estado.materias.includes(cod)) {
+      reflejarMateria(cod);
+      return;
+    }
+    if (estado.materias.length >= MAX_MATERIAS) {
+      avisoLista = t('maximoMaterias', { n: MAX_MATERIAS });
+      reflejarMateria(cod);
+      pintarCuentaMaterias();
+      return;
+    }
+    const poner = () => {
+      estado.materias.push(cod);
+      asignarRuta(cod);
+      hecho();
+    };
+    const req = requisitosDe(cod);
+    if (!req) {
+      poner();
+      return;
+    }
+    // Le falta un prerrequisito: queda sin marcar hasta que responda en la alerta.
+    reflejarMateria(cod);
+    pintarCuentaMaterias();
+    preguntarRequisito(cod, req).then((seguir) => {
+      if (seguir && !estado.materias.includes(cod) && estado.materias.length < MAX_MATERIAS) poner();
+    });
+  }
+
   nodo.lista.addEventListener('change', (e) => {
     const casilla = e.target;
     if (!(casilla instanceof HTMLInputElement) || casilla.name !== 'materia') return;
-    const cod = casilla.value;
-    const placa = casilla.closest('.materia').querySelector('.placa');
-    avisoLista = '';
-    if (casilla.checked) {
-      if (estado.materias.length >= MAX_MATERIAS) {
-        casilla.checked = false;
-        avisoLista = t('maximoMaterias', { n: MAX_MATERIAS });
-        pintarCuentaMaterias();
-        return;
-      }
-      const req = requisitosDe(cod);
-      if (req) {
-        // Le falta un prerrequisito: la casilla espera a lo que responda en la alerta.
-        casilla.checked = false;
-        pintarCuentaMaterias();
-        preguntarRequisito(cod, req).then((seguir) => {
-          if (!seguir || estado.materias.includes(cod) || estado.materias.length >= MAX_MATERIAS) return;
-          const actual = [...nodo.lista.querySelectorAll('input[name="materia"]')].find((i) => i.value === cod);
-          estado.materias.push(cod);
-          asignarRuta(cod);
-          if (actual) {
-            actual.checked = true;
-            actual.closest('.materia').querySelector('.placa').className = `placa ruta-${estado.rutas[cod]}`;
-          }
-          pintarCuentaMaterias();
-          guardar();
-          programar();
-        });
-        return;
-      }
-      estado.materias.push(cod);
-      asignarRuta(cod);
-      placa.className = `placa ruta-${estado.rutas[cod]}`;
-    } else {
-      estado.materias = estado.materias.filter((c) => c !== cod);
-      delete estado.rutas[cod];
-      placa.className = 'placa';
+    cambiarMateria(casilla.value, casilla.checked);
+  });
+
+  // ------------------------------------------------------------------ recomendadas
+
+  // Lo que le falta y no cursa ahora, por cuatrimestre de su pensum: lo mas
+  // antiguo arriba, que es lo que conviene tomar primero. Las electivas y lo
+  // que no dice cuatrimestre van al final.
+  function gruposRecomendados() {
+    const grupos = new Map();
+    for (const cod of catalogo.pendientes) {
+      const m = porCodigo.get(cod);
+      if (!m || m.cursando) continue;
+      const n = m.electiva ? 0 : numeroDeCuatrimestre(m.cuatrimestre);
+      const clave = m.electiva ? 'electivas' : (n ? `c${n}` : 'otras');
+      if (!grupos.has(clave)) grupos.set(clave, { clave, n, orden: m.electiva ? 1000 : (n || 2000), codigos: [] });
+      grupos.get(clave).codigos.push(cod);
     }
-    pintarCuentaMaterias();
-    guardar();
-    programar();
+    return [...grupos.values()].sort((a, b) => a.orden - b.orden);
+  }
+
+  // Aun no se puede tomar: le falta un prerrequisito que ni siquiera cursa, o
+  // este ciclo no tiene secciones donde entrar.
+  function enEspera(m) {
+    const req = requisitosDe(m.codigo);
+    return Boolean(req && req.sinCursar.length) || !(estado.cerradas ? m.secciones : m.abiertas);
+  }
+
+  function pintarRecomendadas() {
+    const grupos = conPensum ? gruposRecomendados() : [];
+    nodo.recomendadas.hidden = grupos.length === 0;
+    let hayEspera = false;
+    nodo.recFilas.replaceChildren(...grupos.map((g) => {
+      const id = `rec-${g.clave}`;
+      const rotulo = g.clave === 'electivas' ? t('recElectivas') : g.clave === 'otras' ? t('recOtras') : t('recCiclo', { n: g.n });
+      return el('div', { class: 'recomendadas__fila', role: 'group', 'aria-labelledby': id },
+        el('span', { class: 'recomendadas__ciclo', id, text: rotulo }),
+        el('div', { class: 'recomendadas__marcas' }, g.codigos.map((cod) => {
+          const m = porCodigo.get(cod);
+          const marcada = estado.materias.includes(cod);
+          const espera = enEspera(m);
+          hayEspera = hayEspera || espera;
+          return el('button', {
+            type: 'button', class: espera ? 'marca marca--espera' : 'marca',
+            'aria-pressed': String(marcada), 'data-cod': cod,
+          },
+          crearPlaca(cod, marcada ? estado.rutas[cod] : null),
+          el('span', { class: 'sr' }, ' ', el('span', nombreDe(m)), `. ${metaDe(m)}`));
+        })));
+    }));
+    nodo.recLeyenda.hidden = !hayEspera;
+    verRecomendada(null);
+  }
+
+  // Bajo el titulo va la ayuda y, al pasar por una placa o pulsarla, la materia
+  // de esa placa: en el telefono no hay otra manera de leer su nombre sin
+  // bajar a la lista. Quien usa un lector de pantalla ya lo oye en el boton.
+  function verRecomendada(cod) {
+    const m = cod ? porCodigo.get(cod) : null;
+    nodo.recAyuda.hidden = Boolean(m);
+    nodo.recDetalle.hidden = !m;
+    if (!m) return;
+    nodo.recDetalle.replaceChildren(
+      el('strong', null, el('span', { translate: 'no', text: codigoBonito(cod) }), ' ', el('span', nombreDe(m))),
+      el('span', { class: 'recomendadas__meta', text: metaDe(m) }));
+  }
+
+  const marcaDe = (e) => (e.target instanceof Element ? e.target.closest('.marca') : null);
+  const marcaEnFoco = () => {
+    const a = document.activeElement;
+    return a instanceof HTMLElement && a.classList.contains('marca') && nodo.recFilas.contains(a) ? a.dataset.cod : null;
+  };
+
+  nodo.recFilas.addEventListener('click', (e) => {
+    const marca = marcaDe(e);
+    if (!marca) return;
+    verRecomendada(marca.dataset.cod);
+    cambiarMateria(marca.dataset.cod, marca.getAttribute('aria-pressed') !== 'true');
+  });
+  nodo.recFilas.addEventListener('pointerover', (e) => {
+    const marca = marcaDe(e);
+    if (marca && e.pointerType === 'mouse') verRecomendada(marca.dataset.cod);
+  });
+  nodo.recFilas.addEventListener('pointerleave', (e) => {
+    if (e.pointerType === 'mouse') verRecomendada(marcaEnFoco());
+  });
+  nodo.recFilas.addEventListener('focusin', (e) => {
+    const marca = marcaDe(e);
+    if (marca) verRecomendada(marca.dataset.cod);
+  });
+  nodo.recFilas.addEventListener('focusout', (e) => {
+    if (!(e.relatedTarget instanceof Node) || !nodo.recFilas.contains(e.relatedTarget)) verRecomendada(null);
   });
 
   nodo.buscar.addEventListener('input', pintarLista);
@@ -638,6 +751,7 @@
 
   nodo.cerradas.addEventListener('change', () => {
     estado.cerradas = nodo.cerradas.checked;
+    if (catalogo) pintarRecomendadas();   // una materia con todo cerrado deja de estar en espera
     guardar();
     programar();
   });
@@ -1387,6 +1501,7 @@
     if (catalogo) {
       pintarCarreras();
       pintarLista();
+      pintarRecomendadas();
       pintarCuentaMaterias();
     }
     pintarPerfil();
@@ -1478,6 +1593,7 @@
     nodo.tope.value = estado.tope == null ? '' : String(estado.tope);
     nodo.cerradas.checked = estado.cerradas;
     pintarLista();
+    pintarRecomendadas();
     pintarCuentaMaterias();
     pintarHoja();
   }

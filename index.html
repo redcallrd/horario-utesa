@@ -63,6 +63,15 @@
       <ul class="marcadas" id="marcadas" aria-label="Selected courses" data-t-attr="aria-label:marcadasAria"></ul>
       <button type="button" class="boton alternar" id="alternar-materias" aria-expanded="false" aria-controls="zona-materias">Change courses</button>
       <div class="materias__zona" id="zona-materias">
+      <section class="recomendadas" id="recomendadas" aria-labelledby="t-recomendadas" hidden>
+        <h3 id="t-recomendadas" data-t="recTitulo">Recommended, oldest first</h3>
+        <div class="recomendadas__texto">
+          <p id="recomendadas-ayuda" data-t="recAyuda">From the oldest term in your program to the newest. Select a plate to add or remove the course.</p>
+          <p id="recomendadas-detalle" aria-hidden="true" hidden></p>
+        </div>
+        <div class="recomendadas__filas" id="recomendadas-filas"></div>
+        <p class="recomendadas__leyenda" id="recomendadas-leyenda" hidden><span class="muestra muestra--espera" aria-hidden="true"></span><span data-t="recEspera">Can’t be taken yet</span></p>
+      </section>
       <div class="campo campo--linea campo--carrera">
         <label for="carrera" data-t="carrera">Your program</label>
         <select id="carrera" name="carrera" autocomplete="off"></select>
@@ -77,7 +86,7 @@
       <details class="ajustes perfil" id="perfil">
         <summary><svg class="icono" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M5.5 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg><span data-t="perfilTraer">Bring your profile from UTESA</span></summary>
         <div class="ajustes__cuerpo perfil__cuerpo">
-          <p data-t="perfilQue">Start from your own pending courses, with their credits and prerequisites. You sign in to the portal yourself, as always; this page never sees your password.</p>
+          <p data-t="perfilQue">Start from your own pending courses, recommended oldest first, with their credits and prerequisites. You sign in to the portal yourself, as always; this page never sees your password.</p>
           <ol class="perfil__pasos">
             <li><span data-t="perfilPaso1">Drag this button to your bookmarks bar:</span> <a class="boton boton--chico perfil__lector" id="lector" href="#perfil" data-t="perfilBoton">Read my UTESA profile</a></li>
             <li data-t="perfilPaso2">Open the UTESA student portal and sign in.</li>
