@@ -324,14 +324,25 @@
     nodo.requisitoLista.replaceChildren(
       ...req.sinCursar.map((c) => fila(c, false)), ...req.enCurso.map((c) => fila(c, true)));
     return new Promise((resolver) => {
-      d.returnValue = '';
-      d.addEventListener('close', () => resolver(d.returnValue === 'seguir'), { once: true });
+      responderRequisito = resolver;
       d.showModal();
       nodo.requisitoLista.scrollTop = 0;
     });
   }
-  nodo.requisitoSeguir.addEventListener('click', () => nodo.requisito.close('seguir'));
-  nodo.requisitoNo.addEventListener('click', () => nodo.requisito.close('no'));
+
+  // La respuesta se da al pulsar, sin esperar al evento `close` del dialogo:
+  // el navegador lo entrega con el siguiente fotograma y, con la pestaña en
+  // segundo plano, ese fotograma no llega. `close` queda para Escape.
+  let responderRequisito = null;
+  function cerrarRequisito(seguir) {
+    const responder = responderRequisito;
+    responderRequisito = null;
+    if (nodo.requisito.open) nodo.requisito.close();
+    if (responder) responder(seguir);
+  }
+  nodo.requisitoSeguir.addEventListener('click', () => cerrarRequisito(true));
+  nodo.requisitoNo.addEventListener('click', () => cerrarRequisito(false));
+  nodo.requisito.addEventListener('close', () => cerrarRequisito(false));
 
   function metaDe(m) {
     const partes = [];
