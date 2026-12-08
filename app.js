@@ -43,8 +43,9 @@
     barraCopiar: $('barra-copiar'), barraAviso: $('barra-aviso'),
     perfilEstado: $('perfil-estado'), perfilTexto: $('perfil-texto'), perfilOlvidar: $('perfil-olvidar'),
     perfil: $('perfil'), lector: $('lector'), lectorCopiar: $('lector-copiar'), lectorAviso: $('lector-aviso'),
-    requisito: $('requisito'), requisitoTexto: $('requisito-texto'), requisitoLista: $('requisito-lista'),
-    requisitoSeguir: $('requisito-seguir'), requisitoNo: $('requisito-no'),
+    requisito: $('requisito'), requisitoTitulo: $('requisito-titulo'), requisitoTexto: $('requisito-texto'),
+    requisitoLista: $('requisito-lista'), requisitoPregunta: $('requisito-pregunta'),
+    requisitoBotones: $('requisito-botones'), requisitoSeguir: $('requisito-seguir'), requisitoNo: $('requisito-no'),
   };
 
   let motor = null;                 // elige en este hilo: da el catalogo y hace de respaldo
@@ -288,7 +289,7 @@
   // lo que ni siquiera cursa ahora (tiene que darlo antes), y `enCurso`. Los
   // prerrequisitos vienen con las pendientes de su perfil: uno que no esta
   // entre ellas ya esta aprobado. Devuelve null si no se conocen sus
-  // pendientes o si no le falta nada que no este cursando.
+  // pendientes o si no le falta nada.
   function requisitosDe(cod) {
     const yo = conPensum && fuente && fuente.yo;
     const p = yo && yo.pendientes.find((m) => m.codigo === cod);
@@ -302,21 +303,31 @@
       const n = hasta ? numeroDeCuatrimestre(m.cuatrimestre) : 0;
       return n > 0 && n <= hasta;
     }).map((m) => m.codigo);
-    const sinCursar = faltan.filter((c) => !cursando.has(c));
-    if (!sinCursar.length) return null;
-    return { hasta, sinCursar, enCurso: faltan.filter((c) => cursando.has(c)) };
+    if (!faltan.length) return null;
+    return { hasta, sinCursar: faltan.filter((c) => !cursando.has(c)), enCurso: faltan.filter((c) => cursando.has(c)) };
   }
 
   // La alerta: dice que falta y pregunta si se marca de todos modos. Devuelve
-  // una promesa con la respuesta (true: marcarla).
+  // una promesa con la respuesta (true: marcarla). Tiene dos mensajes. Si
+  // algo no esta aprobado ni en curso, hay que darlo antes y lo prudente es
+  // no marcarla. Si todo lo que falta se esta cursando ahora, solo depende de
+  // aprobarlo, y lo normal es seguir: por eso cambia cual es el boton principal.
   function preguntarRequisito(cod, req) {
     const d = nodo.requisito;
     // Sin <dialog> no se pregunta: el aviso sale igual junto a las secciones.
     if (typeof d.showModal !== 'function') return Promise.resolve(true);
     const materia = codigoBonito(cod);
-    nodo.requisitoTexto.textContent = req.hasta
-      ? t('reqTextoHasta', { materia, n: req.hasta })
-      : t('reqTexto', { materia });
+    const soloEnCurso = req.sinCursar.length === 0;
+    nodo.requisitoTitulo.textContent = t(soloEnCurso ? 'reqTituloCurso' : 'reqTitulo');
+    if (req.hasta) nodo.requisitoTexto.textContent = t(soloEnCurso ? 'reqTextoHastaCurso' : 'reqTextoHasta', { materia, n: req.hasta });
+    else nodo.requisitoTexto.textContent = t(soloEnCurso ? 'reqTextoCurso' : 'reqTexto', { materia });
+    nodo.requisitoPregunta.textContent = t(soloEnCurso ? 'reqSiApruebas' : 'reqPrimero');
+    // El boton principal va al final y recibe el foco.
+    const principal = soloEnCurso ? nodo.requisitoSeguir : nodo.requisitoNo;
+    const otro = soloEnCurso ? nodo.requisitoNo : nodo.requisitoSeguir;
+    principal.classList.add('boton--primario');
+    otro.classList.remove('boton--primario');
+    nodo.requisitoBotones.append(otro, principal);
     const fila = (c, enCurso) => el('li', { class: 'dialogo__fila' }, crearPlaca(c, null),
       el('span', { class: 'materia__texto' },
         el('span', { class: 'materia__nombre', ...nombreDe(porCodigo.get(c)) }), ' ',
@@ -326,6 +337,7 @@
     return new Promise((resolver) => {
       responderRequisito = resolver;
       d.showModal();
+      principal.focus();
       nodo.requisitoLista.scrollTop = 0;
     });
   }
@@ -356,7 +368,8 @@
     else if (m.cursando) partes.push(t('metaEnCurso'));
     const req = requisitosDe(m.codigo);
     if (req && req.hasta) partes.push(t('metaRequiereHasta', { n: req.hasta }));
-    else if (req) partes.push(t('metaRequiere', { de: lista(req.sinCursar.map(codigoBonito)) }));
+    else if (req && req.sinCursar.length) partes.push(t('metaRequiere', { de: lista(req.sinCursar.map(codigoBonito)) }));
+    else if (req) partes.push(t('metaDepende', { de: lista(req.enCurso.map(codigoBonito)) }));
     return mayuscula(partes.join(' · '));
   }
 

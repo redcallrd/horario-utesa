@@ -150,13 +150,13 @@
   </div>
 
   <dialog class="dialogo" id="requisito" aria-labelledby="requisito-titulo" aria-describedby="requisito-texto">
-    <h2 id="requisito-titulo" data-t="reqTitulo">Prerequisites not met</h2>
+    <h2 id="requisito-titulo"></h2>
     <p id="requisito-texto"></p>
     <ul class="dialogo__lista" id="requisito-lista"></ul>
-    <p data-t="reqPrimero">You need to pass these first. Do you want to select this course anyway?</p>
-    <div class="dialogo__botones">
+    <p id="requisito-pregunta"></p>
+    <div class="dialogo__botones" id="requisito-botones">
       <button type="button" class="boton" id="requisito-seguir" data-t="reqSeguir">Select anyway</button>
-      <button type="button" class="boton boton--primario" id="requisito-no" data-t="reqCancelar" autofocus>Don’t select</button>
+      <button type="button" class="boton" id="requisito-no" data-t="reqCancelar">Don’t select</button>
     </div>
   </dialog>
 
