@@ -43,6 +43,8 @@
     barraCopiar: $('barra-copiar'), barraAviso: $('barra-aviso'),
     perfilEstado: $('perfil-estado'), perfilTexto: $('perfil-texto'), perfilOlvidar: $('perfil-olvidar'),
     perfil: $('perfil'), lector: $('lector'), lectorCopiar: $('lector-copiar'), lectorAviso: $('lector-aviso'),
+    requisito: $('requisito'), requisitoTexto: $('requisito-texto'), requisitoLista: $('requisito-lista'),
+    requisitoSeguir: $('requisito-seguir'), requisitoNo: $('requisito-no'),
   };
 
   let motor = null;                 // elige en este hilo: da el catalogo y hace de respaldo
@@ -271,6 +273,66 @@
 
   // ------------------------------------------------------------------ materias
 
+  // «Décimo Primer Cuatrimestre» -> 11. Las electivas no llevan numero.
+  const ORDINALES = {
+    primer: 1, primero: 1, segundo: 2, tercer: 3, tercero: 3, cuarto: 4, quinto: 5, sexto: 6,
+    septimo: 7, octavo: 8, noveno: 9, decimo: 10, undecimo: 11, duodecimo: 12,
+  };
+  function numeroDeCuatrimestre(nombre) {
+    let n = 0;
+    for (const palabra of plano(nombre || '').split(/[^a-z]+/)) n += ORDINALES[palabra] || 0;
+    return n;
+  }
+
+  // Lo que una materia exige y el estudiante aun no ha aprobado: `sinCursar`,
+  // lo que ni siquiera cursa ahora (tiene que darlo antes), y `enCurso`. Los
+  // prerrequisitos vienen con las pendientes de su perfil: uno que no esta
+  // entre ellas ya esta aprobado. Devuelve null si no se conocen sus
+  // pendientes o si no le falta nada que no este cursando.
+  function requisitosDe(cod) {
+    const yo = conPensum && fuente && fuente.yo;
+    const p = yo && yo.pendientes.find((m) => m.codigo === cod);
+    if (!p) return null;
+    const cursando = new Set(yo.cursando || []);
+    // «Aprobar todas las asignaturas hasta el cuatrimestre 9, incluido.»
+    const hasta = Number((/hasta el cuatrimestre\s+(\d+)/i.exec(p.nota_requisitos || '') || [])[1]) || null;
+    const faltan = yo.pendientes.filter((m) => {
+      if (m.codigo === cod) return false;
+      if ((p.prerrequisitos || []).includes(m.codigo)) return true;
+      const n = hasta ? numeroDeCuatrimestre(m.cuatrimestre) : 0;
+      return n > 0 && n <= hasta;
+    }).map((m) => m.codigo);
+    const sinCursar = faltan.filter((c) => !cursando.has(c));
+    if (!sinCursar.length) return null;
+    return { hasta, sinCursar, enCurso: faltan.filter((c) => cursando.has(c)) };
+  }
+
+  // La alerta: dice que falta y pregunta si se marca de todos modos. Devuelve
+  // una promesa con la respuesta (true: marcarla).
+  function preguntarRequisito(cod, req) {
+    const d = nodo.requisito;
+    // Sin <dialog> no se pregunta: el aviso sale igual junto a las secciones.
+    if (typeof d.showModal !== 'function') return Promise.resolve(true);
+    const materia = codigoBonito(cod);
+    nodo.requisitoTexto.textContent = req.hasta
+      ? t('reqTextoHasta', { materia, n: req.hasta })
+      : t('reqTexto', { materia });
+    const fila = (c, enCurso) => el('li', { class: 'dialogo__fila' }, crearPlaca(c, null),
+      el('span', { class: 'materia__texto' },
+        el('span', { class: 'materia__nombre', ...nombreDe(porCodigo.get(c)) }), ' ',
+        el('span', { class: 'materia__meta', text: mayuscula(t(enCurso ? 'metaEnCurso' : 'reqFalta')) })));
+    nodo.requisitoLista.replaceChildren(
+      ...req.sinCursar.map((c) => fila(c, false)), ...req.enCurso.map((c) => fila(c, true)));
+    return new Promise((resolver) => {
+      d.returnValue = '';
+      d.addEventListener('close', () => resolver(d.returnValue === 'seguir'), { once: true });
+      d.showModal();
+      nodo.requisitoLista.scrollTop = 0;
+    });
+  }
+  nodo.requisitoSeguir.addEventListener('click', () => nodo.requisito.close('seguir'));
+  nodo.requisitoNo.addEventListener('click', () => nodo.requisito.close('no'));
+
   function metaDe(m) {
     const partes = [];
     if (m.creditos != null) partes.push(t('cr', { n: m.creditos }));
@@ -281,6 +343,9 @@
     if (m.electiva) partes.push(t('metaElectiva'));
     if (m.preseleccionada) partes.push(t('metaPreseleccionada'));
     else if (m.cursando) partes.push(t('metaEnCurso'));
+    const req = requisitosDe(m.codigo);
+    if (req && req.hasta) partes.push(t('metaRequiereHasta', { n: req.hasta }));
+    else if (req) partes.push(t('metaRequiere', { de: lista(req.sinCursar.map(codigoBonito)) }));
     return mayuscula(partes.join(' · '));
   }
 
@@ -380,6 +445,26 @@
         casilla.checked = false;
         avisoLista = t('maximoMaterias', { n: MAX_MATERIAS });
         pintarCuentaMaterias();
+        return;
+      }
+      const req = requisitosDe(cod);
+      if (req) {
+        // Le falta un prerrequisito: la casilla espera a lo que responda en la alerta.
+        casilla.checked = false;
+        pintarCuentaMaterias();
+        preguntarRequisito(cod, req).then((seguir) => {
+          if (!seguir || estado.materias.includes(cod) || estado.materias.length >= MAX_MATERIAS) return;
+          const actual = [...nodo.lista.querySelectorAll('input[name="materia"]')].find((i) => i.value === cod);
+          estado.materias.push(cod);
+          asignarRuta(cod);
+          if (actual) {
+            actual.checked = true;
+            actual.closest('.materia').querySelector('.placa').className = `placa ruta-${estado.rutas[cod]}`;
+          }
+          pintarCuentaMaterias();
+          guardar();
+          programar();
+        });
         return;
       }
       estado.materias.push(cod);

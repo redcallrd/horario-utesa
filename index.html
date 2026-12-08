@@ -149,6 +149,17 @@
     <span class="sr" id="barra-aviso" role="status"></span>
   </div>
 
+  <dialog class="dialogo" id="requisito" aria-labelledby="requisito-titulo" aria-describedby="requisito-texto">
+    <h2 id="requisito-titulo" data-t="reqTitulo">Prerequisites not met</h2>
+    <p id="requisito-texto"></p>
+    <ul class="dialogo__lista" id="requisito-lista"></ul>
+    <p data-t="reqPrimero">You need to pass these first. Do you want to select this course anyway?</p>
+    <div class="dialogo__botones">
+      <button type="button" class="boton" id="requisito-seguir" data-t="reqSeguir">Select anyway</button>
+      <button type="button" class="boton boton--primario" id="requisito-no" data-t="reqCancelar" autofocus>Don’t select</button>
+    </div>
+  </dialog>
+
   <noscript>
     <p class="sin-js"><span lang="en">This page needs JavaScript.</span> <span lang="es">Esta página necesita JavaScript.</span> <span lang="fr">Cette page a besoin de JavaScript.</span> <span lang="ht">Paj sa a bezwen JavaScript.</span></p>
   </noscript>
