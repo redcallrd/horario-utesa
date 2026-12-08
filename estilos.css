@@ -446,6 +446,10 @@ input[type="checkbox"] { flex: none; width: 1.125rem; height: 1.125rem; margin: 
 .recomendadas__ciclo { display: flex; align-items: center; height: 2.625rem; font-size: var(--t-s); font-stretch: 80%; white-space: nowrap; }
 .recomendadas__marcas { display: flex; flex-wrap: wrap; gap: 0.375rem; }
 .recomendadas__leyenda { font-size: var(--t-xs); line-height: 1.35; color: var(--tinta-2); text-wrap: pretty; }
+/* El botón que marca lo más antiguo y, a su lado, lo que hará o lo que acaba de hacer. */
+.recomendadas__accion { display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem 0.625rem; }
+.recomendadas__accion .boton { flex: none; }
+.recomendadas__accion p { flex: 1 1 7rem; min-width: 0; font-size: var(--t-xs); line-height: 1.35; color: var(--tinta-2); text-wrap: pretty; }
 /* Con las recomendadas arriba, la lista repite lo mismo con mas detalle: puede ser mas baja. */
 .recomendadas:not([hidden]) ~ .lista { min-height: 8rem; }
 

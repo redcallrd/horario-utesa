@@ -48,6 +48,7 @@
     requisitoBotones: $('requisito-botones'), requisitoSeguir: $('requisito-seguir'), requisitoNo: $('requisito-no'),
     recomendadas: $('recomendadas'), recAyuda: $('recomendadas-ayuda'), recDetalle: $('recomendadas-detalle'),
     recFilas: $('recomendadas-filas'), recLeyenda: $('recomendadas-leyenda'),
+    recMarcar: $('recomendadas-marcar'), recNota: $('recomendadas-nota'),
   };
 
   let motor = null;                 // elige en este hilo: da el catalogo y hace de respaldo
@@ -70,6 +71,7 @@
   let perfilMalo = false;           // llego un perfil que no se pudo leer
   let perfilNuevo = false;          // el perfil acaba de llegar en esta visita
   let avisoLector = null;           // el aviso junto al boton del lector: una funcion que da su texto
+  let avisoRecomendadas = null;     // lo que acaba de hacer «Marcar las más antiguas»: otra funcion que da su texto
   let fuenteLector = '';            // lector.js, listo para ir en un marcador
 
   // ------------------------------------------------------------------ idioma
@@ -249,7 +251,8 @@
 
   function aplicar(g) {
     if (!g || typeof g !== 'object' || !Array.isArray(g.materias)) return false;
-    estado.materias = [...new Set(g.materias)].filter((c) => porCodigo.has(c)).slice(0, MAX_MATERIAS);
+    avisoRecomendadas = null;         // el plan es otro: lo que se acababa de marcar ya no cuenta
+    estado.materias =[...new Set(g.materias)].filter((c) => porCodigo.has(c)).slice(0, MAX_MATERIAS);
     estado.rutas = {};
     for (const c of estado.materias) {
       const r = g.rutas && g.rutas[c];
@@ -480,6 +483,8 @@
   // Marca o quita una materia, se pida en la lista o en las recomendadas.
   function cambiarMateria(cod, marcar) {
     avisoLista = '';
+    avisoRecomendadas = null;
+    pintarAccionRecomendadas();
     const hecho = () => {
       reflejarMateria(cod);
       pintarCuentaMaterias();
@@ -575,7 +580,94 @@
     }));
     nodo.recLeyenda.hidden = !hayEspera;
     verRecomendada(null);
+    pintarAccionRecomendadas();
   }
+
+  // Junto al boton: lo que hara (hasta que tope) o lo que acaba de hacer.
+  function pintarAccionRecomendadas() {
+    if (avisoRecomendadas) nodo.recNota.textContent = avisoRecomendadas();
+    else nodo.recNota.textContent = estado.tope == null ? t('recSinTope') : t('recConTope', { n: estado.tope });
+  }
+
+  // Una materia con sus correquisitos pendientes que no cursa ahora: van
+  // juntas o no van (la teoria y su taller, por ejemplo).
+  function conCorrequisitos(cod) {
+    const juntas = [cod];
+    for (let i = 0; i < juntas.length; i++) {
+      for (const p of fuente.yo.pendientes) {
+        const lazos = p.correquisitos || [];
+        const ligadas = p.codigo === juntas[i] ? lazos : (lazos.includes(juntas[i]) ? [p.codigo] : []);
+        for (const c of ligadas) {
+          const m = porCodigo.get(c);
+          if (m && pendientes.has(c) && !m.cursando && !juntas.includes(c)) juntas.push(c);
+        }
+      }
+    }
+    return juntas;
+  }
+
+  // Marca lo mas antiguo que se puede tomar, en el orden de las filas, hasta
+  // el tope de creditos; sin tope, todo. Suma a lo que ya este marcado y no
+  // toca lo que esta en espera. Los correquisitos entran juntos o no entran.
+  // No pregunta por los prerrequisitos en curso, que al pre-seleccionar son
+  // lo normal: lo dice al terminar, y el aviso sale tambien junto a las secciones.
+  function marcarAntiguas() {
+    if (!conPensum) return;
+    verRecomendada(null);
+    const tope = estado.tope;
+    let creditos = 0;
+    for (const c of estado.materias) creditos += porCodigo.get(c).creditos || 0;
+    const nuevas = [];
+    const vistas = new Set();
+    let tomables = 0, sinSitio = false, llena = false;
+    for (const g of gruposRecomendados()) {
+      for (const cod of g.codigos) {
+        if (vistas.has(cod)) continue;
+        const juntas = conCorrequisitos(cod);
+        juntas.forEach((c) => vistas.add(c));
+        if (juntas.some((c) => enEspera(porCodigo.get(c)))) continue;
+        tomables += juntas.length;
+        const faltan = juntas.filter((c) => !estado.materias.includes(c));
+        if (!faltan.length) continue;
+        const suma = faltan.reduce((s, c) => s + (porCodigo.get(c).creditos || 0), 0);
+        if (estado.materias.length + faltan.length > MAX_MATERIAS) {
+          llena = true;
+        } else if (tope != null && creditos + suma > tope) {
+          sinSitio = true;
+        } else {
+          for (const c of faltan) {
+            estado.materias.push(c);
+            asignarRuta(c);
+            nuevas.push(c);
+          }
+          creditos += suma;
+        }
+      }
+    }
+    avisoLista = '';
+    if (nuevas.length) {
+      // Ninguna de las nuevas esta en espera: si exige algo, es algo en curso.
+      const dependen = nuevas.filter((c) => requisitosDe(c)).length;
+      avisoRecomendadas = () => (dependen
+        ? `${t('recHecho', { n: nuevas.length })} ${t('recHechoCurso', { n: dependen })}`
+        : t('recHecho', { n: nuevas.length }));
+      nuevas.forEach(reflejarMateria);
+      pintarCuentaMaterias();
+      guardar();
+      programar();
+    } else if (!tomables) {
+      avisoRecomendadas = () => t('recNinguna');
+    } else if (llena) {
+      avisoRecomendadas = () => t('maximoMaterias', { n: MAX_MATERIAS });
+    } else if (sinSitio) {
+      avisoRecomendadas = () => t('recSinSitio', { n: tope });
+    } else {
+      avisoRecomendadas = () => t('recYaTodas');
+    }
+    pintarAccionRecomendadas();
+  }
+
+  nodo.recMarcar.addEventListener('click', marcarAntiguas);
 
   // Bajo el titulo va la ayuda y, al pasar por una placa o pulsarla, la materia
   // de esa placa: en el telefono no hay otra manera de leer su nombre sin
@@ -766,6 +858,8 @@
       nodo.tope.removeAttribute('aria-describedby');
       if (v !== estado.tope) {
         estado.tope = v;
+        avisoRecomendadas = null;
+        pintarAccionRecomendadas();
         guardar();
         programar();
       }
